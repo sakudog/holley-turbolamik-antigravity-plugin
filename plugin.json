@@ -1,0 +1,14 @@
+{
+  "name": "holley-turbolamik-tuning",
+  "displayName": "Holley EFI V6 & TurboLamik 8HP Tuning Suite",
+  "version": "1.0.0",
+  "author": "sakudog",
+  "repository": "https://github.com/sakudog/holley-turbolamik-antigravity-plugin",
+  "logo": "assets/logo.svg",
+  "description": "Combined Windows AI tuning co-pilot for Holley EFI V6 (Dominator, HP, Terminator X/Max) paired with external TurboLamik ZF 8HP TCUs (V10.76+/V10.77 CAN Bus 2 IDs 1824 & 1825). Analyzes Holley datalogs with Flex-Fuel-safe dual-wideband Lambda math, 0-100 Health Scorecard, -AuditEvents stall/fan/shift autopsy, and deterministic VE updates; natively reads, audits, cell-diffs, and patches TurboLamik .bin calibrations directly via TunerPro .xdf XML schemas.",
+  "suggestedPrompts": [
+    "Audit my Holley Dominator V6 datalog and TurboLamik 8HP CAN telemetry for fueling, knock, idle, and shift health",
+    "Parse and audit my TurboLamik V10.77 .bin calibration using its matching .xdf and compare against the prior revision",
+    "Calculate damped paste-ready Holley Base Fuel / VE corrections from this log and update my Change Source sheet"
+  ]
+}

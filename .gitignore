@@ -1,0 +1,21 @@
+# Never commit personal Holley / TurboLamik calibrations, datalogs, or exported telemetry
+*.hefi
+*.gcfg
+*.dl
+*.dlz
+*.bin
+*.xdf
+*.adx
+*.xdl
+*.csv
+*.tsv
+*.log
+*.zip
+*.xlsx
+*.json
+!plugin.json
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0b0f17"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ff3b30"/>
+      <stop offset="100%" stop-color="#ff9500"/>
+    </linearGradient>
+    <linearGradient id="can" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00d2ff"/>
+      <stop offset="100%" stop-color="#3a7bd5"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="208" height="208" rx="44" fill="url(#bg)" stroke="#2c3648" stroke-width="4"/>
+  <!-- Outer Tachometer Arc -->
+  <path d="M 64 166 A 72 72 0 1 1 192 166" fill="none" stroke="#2a3444" stroke-width="12" stroke-linecap="round"/>
+  <path d="M 64 166 A 72 72 0 0 1 168 68" fill="none" stroke="url(#can)" stroke-width="12" stroke-linecap="round"/>
+  <path d="M 168 68 A 72 72 0 0 1 192 166" fill="none" stroke="url(#accent)" stroke-width="12" stroke-linecap="round"/>
+  <!-- Gear / CAN Hub Center -->
+  <circle cx="128" cy="126" r="30" fill="#18202c" stroke="url(#can)" stroke-width="5"/>
+  <!-- 8HP Text + H/T badge -->
+  <text x="128" y="135" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="24" fill="#ffffff">8HP</text>
+  <text x="128" y="196" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22" letter-spacing="1.5" fill="url(#accent)">V6 · TCU</text>
+  <!-- CAN Bus Connector Nodes -->
+  <circle cx="72" cy="190" r="6" fill="#00d2ff"/>
+  <circle cx="184" cy="190" r="6" fill="#ff9500"/>
+</svg>
