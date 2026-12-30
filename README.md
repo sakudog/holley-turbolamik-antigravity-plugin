@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/logo.svg" alt="Holley EFI V6 & TurboLamik 8HP Tuning Suite" width="140" />
+  <img src="./assets/logo.png" alt="Holley EFI V6 & TurboLamik 8HP Tuning Suite" width="160" />
 </p>
 
 # Holley EFI V6 & TurboLamik ZF 8HP Tuning Suite (Antigravity Plugin)
