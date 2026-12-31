@@ -490,13 +490,23 @@ for ($i = 0; $i -lt $rows.Count; $i++) {
     }
 }
 
-# Detect TurboLamik 8HP CAN shifts
+# Detect TurboLamik 8HP CAN shifts & TCC Lockup Surge / Unlock Response
 $shiftEvents = New-Object System.Collections.Generic.List[object]
 $tcuCanActive = $colMap.ContainsKey("TcuGear") -or $colMap.ContainsKey("TcuTqRed") -or $colMap.ContainsKey("TcuOilTemp")
+$tccUnDRpm = New-Object System.Collections.Generic.List[double]
+$tccLkDRpm = New-Object System.Collections.Generic.List[double]
+$tccLkDSlip = New-Object System.Collections.Generic.List[double]
+$tccLkSlip = New-Object System.Collections.Generic.List[double]
+$tccLkPress = New-Object System.Collections.Generic.List[double]
+$tccByGear = @{}
+$tccUnlockMs = New-Object System.Collections.Generic.List[double]
+
 if ($colMap.ContainsKey("TcuGear")) {
     for ($i = 1; $i -lt $rows.Count; $i++) {
-        $gPrev = $rows[$i - 1].TcuGear
-        $gCurr = $rows[$i].TcuGear
+        $rPrev = $rows[$i - 1]
+        $rCurr = $rows[$i]
+        $gPrev = $rPrev.TcuGear
+        $gCurr = $rCurr.TcuGear
         if (-not [double]::IsNaN($gPrev) -and -not [double]::IsNaN($gCurr) -and $gPrev -ge 1 -and $gCurr -ge 1 -and [int]$gCurr -ne [int]$gPrev) {
             # Gather 0.3s window around shift
             $winStart = [Math]::Max(0, $i - [int](0.15 / $dtMed))
@@ -509,14 +519,81 @@ if ($colMap.ContainsKey("TcuGear")) {
                 if ($rows[$k].RPM -gt $pkRpm) { $pkRpm = $rows[$k].RPM }
             }
             $shiftEvents.Add([pscustomobject]@{
-                Time         = [Math]::Round($rows[$i].Time, 2)
+                Time         = [Math]::Round($rCurr.Time, 2)
                 Transition   = "$([int]$gPrev)->$([int]$gCurr)"
                 PeakRPM      = [Math]::Round($pkRpm, 0)
-                TPS          = if ([double]::IsNaN($rows[$i].TPS)) { $null } else { [Math]::Round($rows[$i].TPS, 1) }
+                TPS          = if ([double]::IsNaN($rCurr.TPS)) { $null } else { [Math]::Round($rCurr.TPS, 1) }
                 PeakTqRedPct = [Math]::Round($pkTqRed, 1)
                 MinSparkDeg  = if ($minSpk -lt 900) { [Math]::Round($minSpk, 1) } else { $null }
                 PeakSlipPct  = [Math]::Round($pkSlip, 2)
             })
+        }
+
+        # Steady-pedal TCC Lockup Surge Audit (Gears 4-8)
+        if (-not [double]::IsNaN($gPrev) -and -not [double]::IsNaN($gCurr) -and [int]$gPrev -eq [int]$gCurr -and $gCurr -ge 4 -and $gCurr -le 8 -and
+            -not [double]::IsNaN($rCurr.TcuInputRpm) -and -not [double]::IsNaN($rPrev.TcuInputRpm) -and -not [double]::IsNaN($rCurr.TcuLockupPress)) {
+            $dtStep = $rCurr.Time - $rPrev.Time
+            $pedCurr = if (-not [double]::IsNaN($rCurr.Pedal)) { $rCurr.Pedal } else { $rCurr.TPS }
+            $pedPrev = if (-not [double]::IsNaN($rPrev.Pedal)) { $rPrev.Pedal } else { $rPrev.TPS }
+            if ($dtStep -gt 0.0 -and $dtStep -le 0.15 -and -not [double]::IsNaN($pedCurr) -and -not [double]::IsNaN($pedPrev) -and
+                $pedCurr -ge 10.0 -and $pedCurr -le 50.0 -and [Math]::Abs($pedCurr - $pedPrev) -le 1.0) {
+                $dRpm = [Math]::Abs($rCurr.RPM - $rPrev.RPM)
+                $s0 = $rPrev.RPM - $rPrev.TcuInputRpm
+                $s1 = $rCurr.RPM - $rCurr.TcuInputRpm
+                $dSlip = [Math]::Abs($s1 - $s0)
+                if ($rCurr.TcuLockupPress -le 5.0) {
+                    $tccUnDRpm.Add($dRpm)
+                } elseif ($rCurr.TcuLockupPress -gt 15.0) {
+                    $tccLkDRpm.Add($dRpm)
+                    $tccLkDSlip.Add($dSlip)
+                    $tccLkSlip.Add($s1)
+                    $tccLkPress.Add($rCurr.TcuLockupPress)
+                    $gi = [int]$gCurr
+                    if (-not $tccByGear.ContainsKey($gi)) {
+                        $tccByGear[$gi] = New-Object System.Collections.Generic.List[object]
+                    }
+                    $tccByGear[$gi].Add([pscustomobject]@{ Slip = $s1; DSlip = $dSlip; DRpm = $dRpm; TccP = $rCurr.TcuLockupPress })
+                }
+            }
+        }
+
+        # High-pressure TCC unlock latency (>=100 -> <=5)
+        if (-not [double]::IsNaN($rPrev.TcuLockupPress) -and -not [double]::IsNaN($rCurr.TcuLockupPress) -and $rPrev.TcuLockupPress -ge 100.0 -and $rCurr.TcuLockupPress -lt 100.0) {
+            for ($j = $i; $j -lt [Math]::Min($rows.Count, $i + 30); $j++) {
+                if (-not [double]::IsNaN($rows[$j].TcuLockupPress) -and $rows[$j].TcuLockupPress -le 5.0) {
+                    $tccUnlockMs.Add(($rows[$j].Time - $rPrev.Time) * 1000.0)
+                    break
+                }
+            }
+        }
+    }
+}
+
+$tccUnMeanDRpm = Get-Mean $tccUnDRpm.ToArray()
+$tccLkMeanDRpm = Get-Mean $tccLkDRpm.ToArray()
+$tccLkMeanDSlip = Get-Mean $tccLkDSlip.ToArray()
+$tccLkMedSlip = Get-Median $tccLkSlip.ToArray()
+$tccUnlockMaxMs = if ($tccUnlockMs.Count -gt 0) { ($tccUnlockMs | Measure-Object -Maximum).Maximum } else { [double]::NaN }
+
+# Cold-Start Cranking & Post-Start Autopsy (if log captures cranking < 120F)
+$coldStartInfo = $null
+$startCltF = if (-not [double]::IsNaN($rows[0].CLT)) { if ($cltIsC) { $rows[0].CLT * 9.0 / 5.0 + 32.0 } else { $rows[0].CLT } } else { [double]::NaN }
+if (-not [double]::IsNaN($startCltF) -and $startCltF -lt 120.0) {
+    $crankRows = @($rows | Where-Object { $_.RPM -ge 60 -and $_.RPM -le 450 })
+    $runRows = @($rows | Where-Object { $_.RPM -ge 600 })
+    if ($crankRows.Count -ge 3 -and $runRows.Count -ge 20) {
+        $firstRunT = $runRows[0].Time
+        $post30 = @($rows | Where-Object { $_.Time -ge $firstRunT -and $_.Time -le ($firstRunT + 30.0) -and $_.RPM -gt 200 })
+        $post30To90 = @($rows | Where-Object { $_.Time -ge ($firstRunT + 35.0) -and $_.Time -le ($firstRunT + 90.0) -and $_.RPM -gt 400 -and -not [double]::IsNaN($_.CLComp) })
+        $crankPws = @($crankRows | Where-Object { -not [double]::IsNaN($_.InjPW) } | ForEach-Object { $_.InjPW })
+        $postCl = @($post30 | Where-Object { -not [double]::IsNaN($_.CLComp) } | ForEach-Object { $_.CLComp })
+        $lateCl = @($post30To90 | ForEach-Object { $_.CLComp })
+        $coldStartInfo = [pscustomobject]@{
+            StartCltF       = [Math]::Round($startCltF, 1)
+            PeakCrankPwMs   = if ($crankPws.Count -gt 0) { [Math]::Round(($crankPws | Measure-Object -Maximum).Maximum, 2) } else { $null }
+            PostStartMinRpm = if ($post30.Count -gt 0) { [Math]::Round(($post30 | Measure-Object -Property RPM -Minimum).Minimum, 0) } else { $null }
+            PostStartMinCl  = if ($postCl.Count -gt 0) { [Math]::Round(($postCl | Measure-Object -Minimum).Minimum, 1) } else { $null }
+            PostDecayMeanCl = if ($lateCl.Count -gt 0) { [Math]::Round((Get-Mean $lateCl), 1) } else { $null }
         }
     }
 }
@@ -665,6 +742,42 @@ if ($tcuCanActive) {
             Write-Host ("  {0,7:F2} {1,8} {2,8} {3,6} {4,10:F1} {5,9} {6,9:F2}" -f $s.Time, $s.Transition, $s.PeakRPM, $s.TPS, $s.PeakTqRedPct, $s.MinSparkDeg, $s.PeakSlipPct)
         }
     }
+
+    if ($tccLkDRpm.Count -gt 0 -or $tccUnDRpm.Count -gt 0) {
+        Write-Host ""
+        Write-Host "=== TURBOLAMIK 8HP TCC LOCKUP SURGE & UNLOCK RESPONSE AUDIT (Steady Gears 4-8) ==="
+        if ($tccUnDRpm.Count -gt 0) {
+            Write-Host ("  UNLOCKED (TccP <= 5%, n={0}): Mean |dRPM| = {1:F2} RPM" -f $tccUnDRpm.Count, $tccUnMeanDRpm)
+        }
+        if ($tccLkDRpm.Count -gt 0) {
+            $tccLkMeanSlip = Get-Mean $tccLkSlip.ToArray()
+            $tccLkAvgP = Get-Mean $tccLkPress.ToArray()
+            Write-Host ("  LOCKED   (TccP > 15%, n={0}): Mean |dRPM| = {1:F2} RPM | Mean |dSlip| = {2:F2} RPM | AvgSlip = {3:F1} (Med {4:F2}) RPM | AvgTccP = {5:F1}%" -f `
+                $tccLkDRpm.Count, $tccLkMeanDRpm, $tccLkMeanDSlip, $tccLkMeanSlip, $tccLkMedSlip, $tccLkAvgP)
+            if ($tccLkMeanDSlip -gt 15.0 -or (-not [double]::IsNaN($tccUnMeanDRpm) -and $tccUnMeanDRpm -gt 2.0 -and $tccLkMeanDRpm -gt ($tccUnMeanDRpm * 1.5))) {
+                Write-Host "  [WARN] Locked TCC surge/hunt detected! On billet converters, zero Lockup Slip RPM, set Warmup Mult=100, raise low/mid Press. TQ. Lockup Corr., and calm Lockup I. (MAX -=0)."
+            }
+            foreach ($g in ($tccByGear.Keys | Sort-Object)) {
+                $arr = $tccByGear[$g]
+                $gSlip = Get-Mean (@($arr | ForEach-Object { $_.Slip }))
+                $gDSlip = Get-Mean (@($arr | ForEach-Object { $_.DSlip }))
+                $gDRpm = Get-Mean (@($arr | ForEach-Object { $_.DRpm }))
+                $gTccP = Get-Mean (@($arr | ForEach-Object { $_.TccP }))
+                Write-Host ("    Gear {0} locked (n={1,4}): AvgSlip={2,5:F1} RPM | |dSlip|={3,5:F1} RPM | |dRPM|={4,5:F1} RPM | AvgTccP={5,5:F1}%" -f $g, $arr.Count, $gSlip, $gDSlip, $gDRpm, $gTccP)
+            }
+        }
+        if ($tccUnlockMs.Count -gt 0) {
+            Write-Host ("  High-Pressure Unlocks (TccP >= 100 -> <= 5): {0} events | Max release latency = {1:F0} ms" -f $tccUnlockMs.Count, $tccUnlockMaxMs)
+        }
+    }
+}
+
+if ($null -ne $coldStartInfo) {
+    Write-Host ""
+    Write-Host "=== COLD START & AFTERSTART AUTOPSY (Start CLT = $($coldStartInfo.StartCltF) F) ==="
+    Write-Host ("  Peak Cranking Inj PW : {0} ms" -f $(if ($null -eq $coldStartInfo.PeakCrankPwMs){"N/A"}else{$coldStartInfo.PeakCrankPwMs}))
+    Write-Host ("  First-30s Min RPM    : {0} RPM | Min CL Comp: {1}%" -f $(if ($null -eq $coldStartInfo.PostStartMinRpm){"N/A"}else{$coldStartInfo.PostStartMinRpm}), $(if ($null -eq $coldStartInfo.PostStartMinCl){"N/A"}else{$coldStartInfo.PostStartMinCl}))
+    Write-Host ("  Post-Decay CL (35-90s): {0}% (checks Coolant Temp Enrichment independently of Afterstart!)" -f $(if ($null -eq $coldStartInfo.PostDecayMeanCl){"N/A"}else{$coldStartInfo.PostDecayMeanCl}))
 }
 
 if ($AuditEvents) {
@@ -722,6 +835,11 @@ $summaryObj = [pscustomobject]@{
     tcuCanActive    = $tcuCanActive
     tcuShiftCount   = $shiftEvents.Count
     tcuWotMaxSlip   = [Math]::Round($wotMaxSlip, 2)
+    tccLockedAbsDRpm  = if ([double]::IsNaN($tccLkMeanDRpm)) { $null } else { [Math]::Round($tccLkMeanDRpm, 2) }
+    tccLockedAbsDSlip = if ([double]::IsNaN($tccLkMeanDSlip)) { $null } else { [Math]::Round($tccLkMeanDSlip, 2) }
+    tccLockedMedSlip  = if ([double]::IsNaN($tccLkMedSlip)) { $null } else { [Math]::Round($tccLkMedSlip, 2) }
+    tccUnlockMaxMs    = if ([double]::IsNaN($tccUnlockMaxMs)) { $null } else { [Math]::Round($tccUnlockMaxMs, 0) }
+    coldStart         = $coldStartInfo
     pillars         = $pillars
     bins            = $binList
     shifts          = $shiftEvents
