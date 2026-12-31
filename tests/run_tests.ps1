@@ -70,11 +70,13 @@ try {
     $afterTsv = Join-Path $tmpDir "fuel_after.tsv"
 
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add("Time,RPM,MAP,TPS,AFR 1,AFR 2,Target AFR,CL Comp,Learn,Fuel Flow,Inj PW,Ign Timing,Knock Retard,CTS,MAT,Battery,Fuel Press,Oil Press,IAC,Fan 1,TCU Gear,TCU Oil Temp,TCU TQ Reduction,TCU Clutch Slip,TCU Engine Torque,TCU Error Codes")
-    # 30 steady cruise samples @ 2000 RPM, 50 kPa with +6% lean trim (+4% CL, +2% Learn, AFR on target)
+    $lines.Add("Time,RPM,MAP,TPS,Pedal Position,AFR 1,AFR 2,Target AFR,CL Comp,Learn,Fuel Flow,Inj PW,Ign Timing,Knock Retard,CTS,MAT,Battery,Fuel Press,Oil Press,IAC,Fan 1,TCU Gear,TCU Oil Temp,TCU TQ Reduction,TCU Clutch Slip,TCU Engine Torque,TCU Input RPM,TCU Lockup Pres,TCU Error Codes")
+    # 30 steady cruise samples @ 2000 RPM, 50 kPa, Gear 6 locked (0-2 RPM slip) with +6% lean trim (+4% CL, +2% Learn)
     for ($i = 0; $i -lt 30; $i++) {
         $t = [Math]::Round($i * 0.02, 2)
-        $lines.Add("$t,2000,50,18,14.64,14.70,14.64,4.0,2.0,18.0,4.2,32.0,0.0,192,95,14.2,58.0,48.0,22,0,6,168,0,0.2,180,0")
+        $inRpm = 1999 + ($i % 2)
+        $tccP = if ($i -lt 28) { 120 } else { 0 }
+        $lines.Add("$t,2000,50,18,24,14.64,14.70,14.64,4.0,2.0,18.0,4.2,32.0,0.0,192,95,14.2,58.0,48.0,22,0,6,168,0,0.2,180,$inRpm,$tccP,0")
     }
     # 20 WOT samples @ 4400-5600 RPM, 98 kPa with 1->2 shift & TQ reduction
     for ($i = 30; $i -lt 50; $i++) {
@@ -83,11 +85,11 @@ try {
         $tqRed = if ($i -eq 41 -or $i -eq 42) { 35 } else { 0 }
         $spk = if ($tqRed -gt 0) { 8.0 } else { 22.0 }
         $slip = if ($tqRed -gt 0) { 1.8 } else { 0.3 }
-        $lines.Add("$t,5200,98,99,12.40,12.45,12.40,0.0,0.0,220.0,14.5,$spk,0.0,195,98,14.1,58.0,62.0,45,0,$gear,172,$tqRed,$slip,560,0")
+        $lines.Add("$t,5200,98,99,99,12.40,12.45,12.40,0.0,0.0,220.0,14.5,$spk,0.0,195,98,14.1,58.0,62.0,45,0,$gear,172,$tqRed,$slip,560,5180,0,0")
     }
     [System.IO.File]::WriteAllText($csvPath, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding $false))
 
-    Assert-Test "parse_holley_log.ps1 decodes dual-O2 + TurboLamik CAN CSV & scorecard" {
+    Assert-Test "parse_holley_log.ps1 decodes dual-O2 + TurboLamik CAN CSV, TCC surge & unlock latency" {
         $parser = Join-Path $pluginRoot "skills\holley-dominator-tuning\scripts\parse_holley_log.ps1"
         & $parser -Path $csvPath -WbLagMs 0 -JsonSummaryOut $sumPath | Out-Null
         $j = Get-Content -LiteralPath $sumPath -Raw | ConvertFrom-Json
@@ -95,6 +97,8 @@ try {
         if ($j.tcuShiftCount -lt 1) { throw "Expected >=1 shift detected, got $($j.tcuShiftCount)" }
         if ([Math]::Abs($j.clMeanErrPct - 6.2) -gt 0.6) { throw "Unexpected CL mean error: $($j.clMeanErrPct)" }
         if ($j.healthScore -lt 70 -or $j.healthScore -gt 100) { throw "Unexpected healthScore: $($j.healthScore)" }
+        if ($null -eq $j.tccLockedMedSlip -or [Math]::Abs($j.tccLockedMedSlip) -gt 2.0) { throw "Expected locked median slip <=2 RPM, got $($j.tccLockedMedSlip)" }
+        if ($null -eq $j.tccUnlockMaxMs -or $j.tccUnlockMaxMs -gt 100) { throw "Expected unlock latency <=100ms, got $($j.tccUnlockMaxMs)" }
     }
 
     Assert-Test "calc_holley_ve.ps1 applies damped corrections accurately" {
