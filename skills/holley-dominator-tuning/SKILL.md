@@ -77,7 +77,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $veCalc `
   -OutTsv "<scratch>\fuel_after.tsv" `
   -CopyToClipboard
 ```
-- Always verify **Y-axis orientation** (highest MAP at top vs. bottom in Holley V6) and units (`VE %` vs. `lb/hr`) before instructing the user to paste into Holley EFI V6 and **Save As** a new versioned `.gcfg`.
+- Always verify **Y-axis orientation** (highest MAP at top vs. bottom in Holley V6) and units (`VE %` vs. `lb/hr`) before instructing the user to paste into Holley EFI V6 and **Save As** a new versioned `.hefi`/`.gcfg`.
+
+### Step 3b: Safe Live Holley EFI V6 `.hefi` Editing on Windows (`holley_v6_ui.ps1`)
+When Holley EFI V6 (`6.0 Build 400+`) is installed locally on Windows, use `scripts/holley_v6_ui.ps1` to audit and edit `.hefi` files safely without ever touching the baseline file:
+
+```powershell
+$ui = "$env:USERPROFILE\.gemini\config\plugins\holley-turbolamik-tuning\skills\holley-dominator-tuning\scripts\holley_v6_ui.ps1"
+
+# 1. Copy baseline safely to a new versioned file and open ONLY the copy
+powershell -NoProfile -ExecutionPolicy Bypass -File $ui -Action launch-copy -BaseHefi "<Base.hefi>" -OutHefi "<Build_V01_Holley.hefi>"
+
+# 2. Navigate ICFs (Fuel, System, Spark, IO, DBW, Advanced) & buttons, paste TSV grids with {ESC} guard + screenshot verification
+powershell -NoProfile -ExecutionPolicy Bypass -File $ui -Action click-icf -Icf Fuel
+powershell -NoProfile -ExecutionPolicy Bypass -File $ui -Action click-button -ButtonText "Target A/F Ratio"
+powershell -NoProfile -ExecutionPolicy Bypass -File $ui -Action paste-grid -TsvPath "<wot_afr.tsv>" -GridMode grid17 -ScreenshotOut "<after_afr.png>"
+
+# 3. Verified MFC ID_FILE_SAVE (57603) — blocks on Unmapped I/O modals & verifies baseline untouched + byte diff
+powershell -NoProfile -ExecutionPolicy Bypass -File $ui -Action save -BaseHefi "<Base.hefi>" -OutHefi "<Build_V01_Holley.hefi>"
+```
+
+**Mandatory Pre-WOT & Cold-Start Checks Inside `.hefi`:**
+- **Pre-WOT Gate (Critical on 0-Knock-Sensor Gen V L8T/LT):** Verify `Target A/F Ratio` (`95–105 kPa` → `12.4–12.6 AFR` / `0.84–0.86 λ` on 93 octane NA — never `13.1+ AFR`), `Base Timing Table` (`20–23°` Gen V pump gas), `Spark Modifiers` (`Timing vs CTS` & `Timing vs MAT`), `Ignition Parameters → Main Over-Rev` (`≥ 300 RPM` above TurboLamik 100% TPS upshift), and `Basic I/O → Secondary Fuel Pump` (`65–70% TPS` pre-WOT spin-up). Never enable unmapped `Basic I/O` outputs (e.g., unpinned `A/C Shutdown`), which trigger Holley's `Unmapped I/O` save warning.
+- **Big-Injector Cold-Start Triple-Flood Autopsy:** On large port injectors (`1000–1650cc`), inspect ALL THREE stacked startup enrichments together: (1) `Engine Parameters → Fuel Prime Percent` (often inflated to `150–180%`, cut to `100%`), (2) `Startup Enrichment → Cranking Fuel (lb/hr)`, and (3) `Startup Enrichment → After Start Enrichment (%)`. Always check post-decay (`35–90 s`) Closed Loop Comp from `parse_holley_log.ps1` before touching `Fuel Modifiers → Coolant Temp Enrichment`.
 
 ### Step 4: Audit Ignition, Gen V L8T Fast-Burn Spark, VVT, DBW Idle & 8HP CAN Shifts
 Structure every report by priority:
