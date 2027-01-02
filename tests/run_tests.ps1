@@ -99,6 +99,8 @@ try {
         if ($j.healthScore -lt 70 -or $j.healthScore -gt 100) { throw "Unexpected healthScore: $($j.healthScore)" }
         if ($null -eq $j.tccLockedMedSlip -or [Math]::Abs($j.tccLockedMedSlip) -gt 2.0) { throw "Expected locked median slip <=2 RPM, got $($j.tccLockedMedSlip)" }
         if ($null -eq $j.tccUnlockMaxMs -or $j.tccUnlockMaxMs -gt 100) { throw "Expected unlock latency <=100ms, got $($j.tccUnlockMaxMs)" }
+        if ($null -eq $j.wotEstCrankHp -or $j.wotEstCrankHp -lt 400) { throw "Expected wotEstCrankHp >=400, got $($j.wotEstCrankHp)" }
+        if ($null -eq $j.wotFuelPressDrop -or $j.wotFuelPressDrop -gt 0.5) { throw "Expected steady wotFuelPressDrop <=0.5 psi, got $($j.wotFuelPressDrop)" }
     }
 
     Assert-Test "calc_holley_ve.ps1 applies damped corrections accurately" {
