@@ -22,7 +22,8 @@ Built by combining the proven workflows of **[hptuners-antigravity-plugin](https
   - **`parse_turbolamik.ps1`:** Parses any firmware-matched TunerPro **`.xdf` XML** directly against a **`.bin`** file (`V10.77` and beyond — zero hard-coded offsets; tested live on 328-table / 102-flag TurboLamik V10.77 schemas!) to decode tables, flags, constants, and audit shift schedules, lockup activation/slip, line pressures, and torque models.
   - **`diff_turbolamik.ps1`:** Exact table/cell-level and raw-byte diff between two TurboLamik `.bin` files using the matching `.xdf` (flags any unmapped bytes or checksum deltas).
   - **`edit_turbolamik.ps1`:** Deterministic JSON-driven `.bin` patcher that enforces versioned `Save As` (never overwrites baseline `.bin`) and auto-verifies every edit via `diff_turbolamik.ps1`.
-- **Automated Regression Suite (`tests/run_tests.ps1`):** Validates manifest integrity, PowerShell AST syntax, privacy hygiene, Holley + CAN log math, VE updates, and TurboLamik `.xdf`+`.bin` parse → edit → diff round-trips.
+- **Customer Education, Enablement & Shareable Visuals (`skills/holley-customer-experience/`):** Transparent, non-black-box customer communication workflow with an **Email #2 example-graphic + vehicle-photo trigger**, living progress graphics on every revision, and physics-verified shareable WOT estimated dyno sheets (`scripts/render_customer_dyno.ps1` — `1920×1080` desktop & `1080×1920` FB/IG Story with UI safe zones).
+- **Automated Regression Suite (`tests/run_tests.ps1`):** Validates manifest integrity, PowerShell AST syntax, privacy hygiene, Holley + CAN log math, VE updates, dyno graphic rendering, and TurboLamik `.xdf`+`.bin` parse → edit → diff round-trips.
 
 ---
 
