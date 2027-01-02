@@ -370,6 +370,8 @@ $wotIdcs = New-Object System.Collections.Generic.List[double]
 $wotTcuTq = New-Object System.Collections.Generic.List[double]
 $wotEstTqNm = New-Object System.Collections.Generic.List[double]
 $wotClutchSlip = New-Object System.Collections.Generic.List[double]
+$wotFuelFlows = New-Object System.Collections.Generic.List[double]
+$wotAirLbMin = New-Object System.Collections.Generic.List[double]
 
 $lastDfcoTime = -999.0
 $lastAeTime = -999.0
@@ -464,6 +466,12 @@ for ($i = 0; $i -lt $rows.Count; $i++) {
         if (-not [double]::IsNaN($row.TcuEngTorque) -and $row.TcuEngTorque -gt 50) { $wotTcuTq.Add($row.TcuEngTorque) }
         if (-not [double]::IsNaN($estTqNm)) { $wotEstTqNm.Add($estTqNm) }
         if (-not [double]::IsNaN($row.TcuClutchSlip)) { $wotClutchSlip.Add([Math]::Abs($row.TcuClutchSlip)) }
+        if (-not [double]::IsNaN($row.FuelFlow) -and $row.FuelFlow -gt 10) {
+            $wotFuelFlows.Add($row.FuelFlow)
+            if (-not [double]::IsNaN($lamEffective) -and $lamEffective -gt 0.5) {
+                $wotAirLbMin.Add(($row.FuelFlow * ($lamEffective * $StoichScale)) / 60.0)
+            }
+        }
     }
 
     if ($ExportCsv) {
@@ -588,12 +596,21 @@ if (-not [double]::IsNaN($startCltF) -and $startCltF -lt 120.0) {
         $crankPws = @($crankRows | Where-Object { -not [double]::IsNaN($_.InjPW) } | ForEach-Object { $_.InjPW })
         $postCl = @($post30 | Where-Object { -not [double]::IsNaN($_.CLComp) } | ForEach-Object { $_.CLComp })
         $lateCl = @($post30To90 | ForEach-Object { $_.CLComp })
+        $earlyIac = @($rows | Where-Object { $_.Time -ge $firstRunT -and $_.Time -le ($firstRunT + 2.0) -and -not [double]::IsNaN($_.IAC) } | ForEach-Object { $_.IAC })
+        $postHoldIac = @($rows | Where-Object { $_.Time -ge ($firstRunT + 2.2) -and $_.Time -le ($firstRunT + 8.5) -and -not [double]::IsNaN($_.IAC) } | ForEach-Object { $_.IAC })
+        $startIacMed = if ($earlyIac.Count -gt 0) { [Math]::Round((Get-Median $earlyIac), 1) } else { $null }
+        $postHoldMaxIac = if ($postHoldIac.Count -gt 0) { [Math]::Round(($postHoldIac | Measure-Object -Maximum).Maximum, 1) } else { $null }
+        $postMinRpmVal = if ($post30.Count -gt 0) { [Math]::Round(($post30 | Measure-Object -Property RPM -Minimum).Minimum, 0) } else { $null }
+        $iacHoldStarved = ($null -ne $postMinRpmVal -and $postMinRpmVal -lt 650 -and $null -ne $startIacMed -and $null -ne $postHoldMaxIac -and ($postHoldMaxIac - $startIacMed) -ge 10.0)
         $coldStartInfo = [pscustomobject]@{
-            StartCltF       = [Math]::Round($startCltF, 1)
-            PeakCrankPwMs   = if ($crankPws.Count -gt 0) { [Math]::Round(($crankPws | Measure-Object -Maximum).Maximum, 2) } else { $null }
-            PostStartMinRpm = if ($post30.Count -gt 0) { [Math]::Round(($post30 | Measure-Object -Property RPM -Minimum).Minimum, 0) } else { $null }
-            PostStartMinCl  = if ($postCl.Count -gt 0) { [Math]::Round(($postCl | Measure-Object -Minimum).Minimum, 1) } else { $null }
-            PostDecayMeanCl = if ($lateCl.Count -gt 0) { [Math]::Round((Get-Mean $lateCl), 1) } else { $null }
+            StartCltF         = [Math]::Round($startCltF, 1)
+            PeakCrankPwMs     = if ($crankPws.Count -gt 0) { [Math]::Round(($crankPws | Measure-Object -Maximum).Maximum, 2) } else { $null }
+            PostStartMinRpm   = $postMinRpmVal
+            PostStartMinCl    = if ($postCl.Count -gt 0) { [Math]::Round(($postCl | Measure-Object -Minimum).Minimum, 1) } else { $null }
+            PostDecayMeanCl   = if ($lateCl.Count -gt 0) { [Math]::Round((Get-Mean $lateCl), 1) } else { $null }
+            StartIacPct       = $startIacMed
+            PostHoldMaxIacPct = $postHoldMaxIac
+            IacHoldCapFlag    = $iacHoldStarved
         }
     }
 }
@@ -608,6 +625,12 @@ $wotMeanTarg = Get-Mean $wotLamTarg.ToArray()
 $wotMaxSpark = if ($wotSparks.Count -gt 0) { ($wotSparks | Measure-Object -Maximum).Maximum } else { [double]::NaN }
 $wotMaxKr = if ($wotKnocks.Count -gt 0) { ($wotKnocks | Measure-Object -Maximum).Maximum } else { 0.0 }
 $wotMinFp = if ($wotFuelPress.Count -gt 0) { ($wotFuelPress | Measure-Object -Minimum).Minimum } else { [double]::NaN }
+$wotMaxFp = if ($wotFuelPress.Count -gt 0) { ($wotFuelPress | Measure-Object -Maximum).Maximum } else { [double]::NaN }
+$wotFpDrop = if (-not [double]::IsNaN($wotMinFp) -and -not [double]::IsNaN($wotMaxFp)) { [Math]::Round(($wotMaxFp - $wotMinFp), 1) } else { [double]::NaN }
+$wotPeakFuelFlow = if ($wotFuelFlows.Count -gt 0) { [Math]::Round(($wotFuelFlows | Measure-Object -Maximum).Maximum, 1) } else { [double]::NaN }
+$wotPeakAirLbMin = if ($wotAirLbMin.Count -gt 0) { [Math]::Round(($wotAirLbMin | Measure-Object -Maximum).Maximum, 2) } else { [double]::NaN }
+$wotEstCrankHp = if (-not [double]::IsNaN($wotPeakFuelFlow)) { [Math]::Round(($wotPeakFuelFlow / 0.48), 0) } else { [double]::NaN }
+$wotEstRwhp = if (-not [double]::IsNaN($wotEstCrankHp)) { [Math]::Round(($wotEstCrankHp * 0.855), 0) } else { [double]::NaN }
 $wotMaxIdc = if ($wotIdcs.Count -gt 0) { ($wotIdcs | Measure-Object -Maximum).Maximum } else { [double]::NaN }
 $peakRpm = ($rows | Measure-Object -Property RPM -Maximum).Maximum
 $minBatt = ($rows | Where-Object { -not [double]::IsNaN($_.Battery) -and $_.RPM -gt 400 } | Measure-Object -Property Battery -Minimum).Minimum
@@ -661,7 +684,10 @@ $pillars.Add([pscustomobject]@{ Pillar = "Injector Headroom"; Status = $p5; Deta
 $p6 = "PASS"
 if ($null -ne $minOilP -and $minOilP -lt 20.0) { $p6 = "ALERT"; $score -= 15 }
 elseif ($null -ne $minOilP -and $minOilP -lt 25.0) { $p6 = "WARN"; $score -= 5 }
-$pillars.Add([pscustomobject]@{ Pillar = "Fuel & Oil Pressure"; Status = $p6; Detail = "Min OilP $(if ($null -eq $minOilP) {'N/A'} else {"$([Math]::Round($minOilP,1)) psi"}), Min WOT FuelP $(if ([double]::IsNaN($wotMinFp)) {'N/A'} else {"$([Math]::Round($wotMinFp,1)) psi"})" })
+if (-not [double]::IsNaN($wotFpDrop) -and $wotFpDrop -ge 6.0) { $p6 = "ALERT"; $score -= 12 }
+elseif (-not [double]::IsNaN($wotFpDrop) -and $wotFpDrop -ge 4.0 -and $p6 -eq "PASS") { $p6 = "WARN"; $score -= 5 }
+$fpDetail = if ([double]::IsNaN($wotMinFp)) { "N/A" } else { "$([Math]::Round($wotMinFp,1))-$([Math]::Round($wotMaxFp,1)) psi (drop $wotFpDrop psi)" }
+$pillars.Add([pscustomobject]@{ Pillar = "Fuel & Oil Pressure"; Status = $p6; Detail = "Min OilP $(if ($null -eq $minOilP) {'N/A'} else {"$([Math]::Round($minOilP,1)) psi"}), WOT FuelP $fpDetail" })
 
 # 7. Charging Voltage
 $p7 = "PASS"
@@ -772,12 +798,33 @@ if ($tcuCanActive) {
     }
 }
 
+if (-not [double]::IsNaN($wotPeakFuelFlow) -or -not [double]::IsNaN($wotMinFp)) {
+    Write-Host ""
+    Write-Host "=== WOT FUEL PRESSURE STABILITY & ESTIMATED DYNO OUTPUT ==="
+    if (-not [double]::IsNaN($wotMinFp)) {
+        Write-Host ("  WOT Fuel Pressure    : {0:F1} - {1:F1} psi (Drop: {2:F1} psi)" -f $wotMinFp, $wotMaxFp, $wotFpDrop)
+        if ($wotFpDrop -ge 4.0) {
+            Write-Host "  [WARN] WOT FuelP drop >= 4.0 psi! Verify fuel tank level (pickup slosh on low tank) before modifying pumps/FPR."
+        }
+    }
+    if (-not [double]::IsNaN($wotPeakFuelFlow)) {
+        Write-Host ("  Peak WOT Fuel / Air  : {0:F1} lb/hr | {1} lb/min" -f $wotPeakFuelFlow, $(if([double]::IsNaN($wotPeakAirLbMin)){"N/A"}else{"$wotPeakAirLbMin"}))
+        Write-Host ("  Est. Dyno Output     : ~{0:F0} Crank HP (0.48 BSFC) | ~{1:F0} RWHP (~14.5% 8HP loss)" -f $wotEstCrankHp, $wotEstRwhp)
+    }
+}
+
 if ($null -ne $coldStartInfo) {
     Write-Host ""
     Write-Host "=== COLD START & AFTERSTART AUTOPSY (Start CLT = $($coldStartInfo.StartCltF) F) ==="
     Write-Host ("  Peak Cranking Inj PW : {0} ms" -f $(if ($null -eq $coldStartInfo.PeakCrankPwMs){"N/A"}else{$coldStartInfo.PeakCrankPwMs}))
     Write-Host ("  First-30s Min RPM    : {0} RPM | Min CL Comp: {1}%" -f $(if ($null -eq $coldStartInfo.PostStartMinRpm){"N/A"}else{$coldStartInfo.PostStartMinRpm}), $(if ($null -eq $coldStartInfo.PostStartMinCl){"N/A"}else{$coldStartInfo.PostStartMinCl}))
     Write-Host ("  Post-Decay CL (35-90s): {0}% (checks Coolant Temp Enrichment independently of Afterstart!)" -f $(if ($null -eq $coldStartInfo.PostDecayMeanCl){"N/A"}else{$coldStartInfo.PostDecayMeanCl}))
+    if ($null -ne $coldStartInfo.StartIacPct -and $null -ne $coldStartInfo.PostHoldMaxIacPct) {
+        Write-Host ("  Startup IAC Hold     : {0}% (0-2s) -> {1}% peak after hold release" -f $coldStartInfo.StartIacPct, $coldStartInfo.PostHoldMaxIacPct)
+        if ($coldStartInfo.IacHoldCapFlag) {
+            Write-Host "  [WARN] Cold-start RPM dip correlates with IAC Parked hold-cap release! Raise IAC Parked at cold CLT and shorten Startup IAC Hold Time (e.g., 3.0s -> 0.8s)."
+        }
+    }
 }
 
 if ($AuditEvents) {
@@ -832,6 +879,12 @@ $summaryObj = [pscustomobject]@{
     wotMaxSparkDeg  = if ([double]::IsNaN($wotMaxSpark)) { $null } else { [Math]::Round($wotMaxSpark, 1) }
     wotMaxIdcPct    = if ([double]::IsNaN($wotMaxIdc)) { $null } else { [Math]::Round($wotMaxIdc, 1) }
     wotMinFuelPress = if ([double]::IsNaN($wotMinFp)) { $null } else { [Math]::Round($wotMinFp, 1) }
+    wotMaxFuelPress = if ([double]::IsNaN($wotMaxFp)) { $null } else { [Math]::Round($wotMaxFp, 1) }
+    wotFuelPressDrop = if ([double]::IsNaN($wotFpDrop)) { $null } else { $wotFpDrop }
+    wotPeakFuelFlow = if ([double]::IsNaN($wotPeakFuelFlow)) { $null } else { $wotPeakFuelFlow }
+    wotPeakAirLbMin = if ([double]::IsNaN($wotPeakAirLbMin)) { $null } else { $wotPeakAirLbMin }
+    wotEstCrankHp   = if ([double]::IsNaN($wotEstCrankHp)) { $null } else { $wotEstCrankHp }
+    wotEstRwhp      = if ([double]::IsNaN($wotEstRwhp)) { $null } else { $wotEstRwhp }
     tcuCanActive    = $tcuCanActive
     tcuShiftCount   = $shiftEvents.Count
     tcuWotMaxSlip   = [Math]::Round($wotMaxSlip, 2)
