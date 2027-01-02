@@ -1,11 +1,11 @@
 {
   "name": "holley-turbolamik-tuning",
   "displayName": "Holley EFI V6 & TurboLamik 8HP Tuning Suite",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "sakudog",
   "repository": "https://github.com/sakudog/holley-turbolamik-antigravity-plugin",
   "logo": "assets/logo.png",
-  "description": "Combined Windows AI tuning co-pilot for Holley EFI V6 (Dominator, HP, Terminator X/Max) paired with external TurboLamik ZF 8HP TCUs (V10.76+/V10.77 CAN Bus 2 IDs 1824 & 1825). Analyzes Holley datalogs with Flex-Fuel-safe dual-wideband Lambda math, 0-100 Health Scorecard, automatic TCC lockup surge & unlock latency diagnostics, cold-start triple-flood autopsy, -AuditEvents traces, deterministic VE updates, safe Holley EFI V6 live UI automation (holley_v6_ui.ps1), and schema-driven TurboLamik .bin/.xdf parsing, diffing, and patching.",
+  "description": "Combined Windows AI tuning co-pilot for Holley EFI V6 (Dominator, HP, Terminator X/Max) paired with external TurboLamik ZF 8HP TCUs (V10.76+/V10.77 CAN Bus 2 IDs 1824 & 1825). Analyzes Holley datalogs with Flex-Fuel-safe dual-wideband Lambda math, 0-100 Health Scorecard, automatic TCC lockup surge & unlock latency diagnostics, cold-start triple-flood + IAC Parked hold-cap autopsy, WOT fuel-pressure slosh/stability & 3-method estimated dyno output, -AuditEvents traces, deterministic VE updates, safe Holley EFI V6 live UI automation (holley_v6_ui.ps1), and schema-driven TurboLamik .bin/.xdf parsing, diffing, and patching.",
   "suggestedPrompts": [
     "Audit my Holley Dominator V6 datalog and TurboLamik 8HP CAN telemetry for fueling, knock, idle, and shift health",
     "Parse and audit my TurboLamik V10.77 .bin calibration using its matching .xdf and compare against the prior revision",
