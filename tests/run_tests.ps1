@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Automated Regression Test Suite for holley-turbolamik-tuning plugin.
   Verifies manifest/docs, PowerShell AST syntax, Holley V6 + TurboLamik CAN CSV
@@ -203,6 +203,37 @@ try {
         if ($dj.changedFlags.Count -ne 1 -or $dj.changedFlags[0].After -ne $true) { throw "Flag edit failed" }
         if ($dj.changedTables.Count -ne 1 -or $dj.changedTables[0].Changes[0].After -ne 6200) { throw "Table edit failed" }
         if ($dj.unmappedDiffs -ne 0) { throw "Unexpected unmapped byte diffs: $($dj.unmappedDiffs)" }
+    }
+
+    Assert-Test "render_customer_dyno.ps1 renders verified 1920x1080 desktop & 1080x1920 story PNGs" {
+        $renderer = Join-Path $pluginRoot "skills\holley-customer-experience\scripts\render_customer_dyno.ps1"
+        $specPath = Join-Path $tmpDir "dyno_spec.json"
+        $specObj = @{
+            badgeText = "SYNTH BUILD"
+            title = "Synthetic V8 Estimated Dyno"
+            subtitle = "Test WOT Telemetry"
+            engineSpecLine1 = "6.6L V8 · Stage 4 Cam"
+            engineSpecLine2 = "Low Ram · Port Injection"
+            drivetrainSpecLine1 = "8HP70 Auto · 3200 Stall"
+            drivetrainSpecLine2 = "3.25 Gear · 0% Slip"
+            curvePoints = @(
+                @{ rpm = 3000; tq = 430 },
+                @{ rpm = 4500; tq = 475 },
+                @{ rpm = 5252; tq = 485 },
+                @{ rpm = 6100; tq = 480 }
+            )
+        }
+        [System.IO.File]::WriteAllText($specPath, ($specObj | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding $false))
+        & $renderer -SpecJson $specPath -Format both -OutDir $tmpDir -OutBaseName "SynthDyno" | Out-Null
+        Add-Type -AssemblyName System.Drawing
+        $dImg = [System.Drawing.Image]::FromFile((Join-Path $tmpDir "SynthDyno_Desktop_1920x1080.png"))
+        $sImg = [System.Drawing.Image]::FromFile((Join-Path $tmpDir "SynthDyno_Story_1080x1920.png"))
+        try {
+            if ($dImg.Width -ne 1920 -or $dImg.Height -ne 1080) { throw "Unexpected desktop size: $($dImg.Width)x$($dImg.Height)" }
+            if ($sImg.Width -ne 1080 -or $sImg.Height -ne 1920) { throw "Unexpected story size: $($sImg.Width)x$($sImg.Height)" }
+        } finally {
+            $dImg.Dispose(); $sImg.Dispose()
+        }
     }
 } finally {
     if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue }
